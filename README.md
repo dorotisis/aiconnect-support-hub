@@ -15,7 +15,7 @@ People write "the chat does not work". Engineers need the exact step where it br
 ## Try it in one minute
 
 1. Open the demo and scroll to the first message.
-2. Select **Run tests** in the bar at the bottom. Four causes run one after another.
+2. Select **Run tests** in the bar at the bottom. A working setup and three possible causes run one after another, and you see the chat in each.
 3. Select **Repeat it**, then **Read report**.
 4. Select **Next message** and try the third one too. There the right answer is not to escalate yet.
 
@@ -23,11 +23,11 @@ People write "the chat does not work". Engineers need the exact step where it br
 
 1. You open a problem report in the user's own words.
 2. You run each possible cause. A test creates a new `AiConnect` client and shows what the visitor would see.
-3. The desk compares each result with the report and marks what fits and what does not.
+3. Each card shows the signs from the report next to what the test showed: ✓ for the same, ✕ for different. Open a card to see the chat and the step where it broke.
 4. A cause counts as confirmed only if it is the only one that fits, it was reproduced twice, and a working setup does not show the problem.
 5. You get a report for engineers, a reply to the user and a change for the help article. Nothing is sent.
 
-![Four causes tested. One looks the same as the report: the answer reaches the token limit](docs/tests.png)
+![A working setup and three causes tested. Only one shows the same signs as the report: the answer reaches the token limit](docs/tests.png)
 
 ### The four reports
 

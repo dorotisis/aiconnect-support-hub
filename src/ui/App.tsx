@@ -1,12 +1,13 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { CASES } from '../cases/cases';
 import type { Check, SupportCase } from '../cases/cases';
 import { weigh } from '../cases/evidence';
 import type { TestRun } from '../cases/evidence';
-import { describe, engineerReport } from '../cases/report';
+import { engineerReport } from '../cases/report';
 import { LabRun, VisitorView } from '../lab/LabRun';
 import { isConnectTest, QUESTION } from '../lab/behaviours';
-import { chainOf, differences } from '../lab/outcome';
+import { chainOf, compare, reportedSigns } from '../lab/outcome';
 import type { Outcome } from '../lab/outcome';
 import { Reviewer } from '../review/Reviewer';
 
@@ -65,24 +66,26 @@ export function App() {
   );
 }
 
+function goTo(target: HTMLElement | null, block: ScrollLogicalPosition = 'start') {
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  target?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block });
+}
+
 interface DeskProps { support: SupportCase; runs: TestRun[]; addRun: (id: string, run: TestRun) => void; onNext?: () => void }
 
 function CaseDesk({ support, runs, addRun, onNext }: DeskProps) {
   const [queue, setQueue] = useState<Check[]>([]);
+  const [pausing, setPausing] = useState(false);
   const [queued, setQueued] = useState(0);
   const [draftsRead, setDraftsRead] = useState(false);
   const [runNumber, setRunNumber] = useState(0);
-  const [shownId, setShownId] = useState<string | null>(runs.at(-1)?.checkId ?? null);
+  const [shownId, setShownId] = useState<string | null>(null);
   const [tab, setTab] = useState<DraftTab>('report');
   const testsRef = useRef<HTMLElement>(null);
   const draftsRef = useRef<HTMLElement>(null);
   const active = queue[0];
   const evidence = weigh(support, runs);
 
-  const goTo = (target: HTMLElement | null) => {
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    target?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
-  };
   const start = (checks: Check[]) => {
     setQueue(checks);
     setQueued(checks.length);
@@ -90,31 +93,46 @@ function CaseDesk({ support, runs, addRun, onNext }: DeskProps) {
     setRunNumber((n) => n + 1);
   };
   const finish = useCallback((outcome: Outcome) => {
-    if (!active) {
-      return;
+    if (active) {
+      addRun(support.id, { checkId: active.id, outcome, at: new Date().toISOString() });
+      setPausing(true);
     }
-    addRun(support.id, { checkId: active.id, outcome, at: new Date().toISOString() });
-    // Leaves the finished answer on screen for a moment before the next test starts.
-    setTimeout(() => {
-      setQueue((current) => {
-        const rest = current.slice(1);
-        if (rest[0]) {
-          setShownId(rest[0].id);
-        }
-        return rest;
-      });
-      setRunNumber((n) => n + 1);
-    }, 700);
   }, [active, addRun, support.id]);
 
-  const shown = support.checks.find((check) => check.id === shownId);
-  const lastRun = runs.findLast((run) => run.checkId === shownId);
+  // Leaves the result on screen long enough to read it, then opens the next test or shows the summary.
+  useEffect(() => {
+    if (!pausing) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      const rest = queue.slice(1);
+      const { matching, untested } = weigh(support, runs);
+      setPausing(false);
+      setQueue(rest);
+      setRunNumber((n) => n + 1);
+      if (rest[0]) {
+        setShownId(rest[0].id);
+      } else if (queued > 1) {
+        setShownId(untested.length === 0 && matching.length === 1 ? matching[0] : null);
+        goTo(testsRef.current);
+      }
+    }, 1300);
+    return () => clearTimeout(timer);
+  }, [pausing, queue, queued, runs, support]);
+
   const single = evidence.untested.length === 0 && evidence.matching.length === 1 ? evidence.matching[0] : null;
   const repeat = single && !evidence.items[2].done ? support.checks.find((check) => check.id === single) : undefined;
 
   const testing = queue.length > 0;
   const runFromBar = (checks: Check[]) => { start(checks); goTo(testsRef.current); };
   const openDraft = (next: DraftTab) => { setTab(next); setDraftsRead(true); goTo(draftsRef.current); };
+  const causes = support.checks.length - 1;
+  const titleOf = (id: string) => support.checks.find((check) => check.id === id)!.title;
+  const summary = testing || evidence.untested.length > 0
+    ? 'Each test breaks one thing on purpose. Then we compare what happens with what the user wrote.'
+    : evidence.matching.length === 1
+      ? <>Only 1 of {causes} causes matches the message: <b>{titleOf(evidence.matching[0])}</b>.</>
+      : <>{evidence.matching.length} of {causes} causes match the message, so we cannot tell yet which one it is.</>;
   const next: NextStep = testing
     ? { step: 2, text: queued > 1 ? `Testing ${queued - queue.length + 1} of ${queued}` : 'Testing' }
     : evidence.verdict !== 'open' && draftsRead
@@ -124,8 +142,8 @@ function CaseDesk({ support, runs, addRun, onNext }: DeskProps) {
         : evidence.verdict === 'ask-user'
           ? { step: 4, text: 'Ask the user first', label: 'Read reply', act: () => openDraft('reply') }
           : repeat
-            ? { step: 3, text: 'One cause fits. Make sure', label: 'Repeat it', act: () => runFromBar([repeat]) }
-            : { step: 2, text: `Test ${support.checks.length} possible causes`, label: 'Run tests', act: () => runFromBar(support.checks) };
+            ? { step: 3, text: 'One cause matches. Make sure', label: 'Repeat it', act: () => runFromBar([repeat]) }
+            : { step: 2, text: 'Test the possible causes', label: 'Run tests', act: () => runFromBar(support.checks) };
 
   return (
     <main>
@@ -133,56 +151,23 @@ function CaseDesk({ support, runs, addRun, onNext }: DeskProps) {
         <h2 className="step">1. What the user wrote</h2>
         <blockquote>{support.words}</blockquote>
         <p className="muted">{support.from}</p>
-        <p>The right cause must show the same picture:</p>
-        <ul>{support.reportedSymptoms.map((symptom) => <li key={symptom}>{symptom}</li>)}</ul>
+        <div className="signs"><span>What we look for:</span>{reportedSigns(support.symptoms).map((sign) => <b key={sign}>{sign}</b>)}</div>
       </section>
 
       <section ref={testsRef}>
         <h2 className="step">2. Test the possible causes</h2>
-        <p>Each test breaks one thing on purpose, then asks the chat a question. A cause that looks the same as the user's message is highlighted.</p>
+        <p role="status">{summary}</p>
         <ul className="checks">
           {support.checks.map((check) => (
-            <CheckRow
+            <CheckCard
               key={check.id} check={check} support={support} runs={runs.filter((run) => run.checkId === check.id)}
-              running={active?.id === check.id} busy={testing} shown={check.id === shownId}
-              onRun={() => start([check])} onShow={() => setShownId(check.id)}
-            />
+              running={active?.id === check.id} busy={testing} open={check.id === shownId}
+              onRun={() => start([check])} onToggle={() => setShownId(check.id === shownId ? null : check.id)}
+            >
+              {active?.id === check.id && <LabRun key={runNumber} behaviour={active.behaviour} onDone={finish} />}
+            </CheckCard>
           ))}
         </ul>
-        {shown && (
-          <div className="lab">
-            <h3>Test: {shown.title}</h3>
-            <div className="lab-grid">
-              <div>
-                <h4>What the user would see</h4>
-                {active && active.id === shownId
-                  ? <LabRun key={runNumber} behaviour={active.behaviour} onDone={finish} />
-                  : lastRun && (
-                    <VisitorView
-                      connection={lastRun.outcome.connection} question={isConnectTest(shown.behaviour) ? null : QUESTION}
-                      answer={lastRun.outcome.answerText} error={lastRun.outcome.errorText} connectTest={isConnectTest(shown.behaviour)}
-                    />
-                  )}
-              </div>
-              <div>
-                <h4>Where it broke</h4>
-                {lastRun ? (
-                  <ol className="chain">
-                    {chainOf(lastRun.outcome).map((link) => (
-                      <li key={link.name} className={link.state}><b>{link.name}</b><span>{link.note}</span></li>
-                    ))}
-                  </ol>
-                ) : <p className="muted">Waiting for the test to end.</p>}
-              </div>
-              {lastRun && (
-                <details>
-                  <summary>Technical log ({lastRun.outcome.trace.length} events)</summary>
-                  <pre>{lastRun.outcome.trace.map((event) => `${String(event.ms).padStart(5)} ms  ${event.source.padEnd(6)} ${event.text}`).join('\n')}</pre>
-                </details>
-              )}
-            </div>
-          </div>
-        )}
         <p className="honest"><b>Real:</b> the AI Connect SDK, its connection states, tool loop and error texts. <b>Simulated:</b> the wallet, the model's words and the site's tools.</p>
       </section>
 
@@ -231,29 +216,73 @@ function NextBar({ step, text, label, act }: NextStep) {
   );
 }
 
-interface RowProps {
-  check: Check; support: SupportCase; runs: TestRun[]; running: boolean; busy: boolean; shown: boolean;
-  onRun: () => void; onShow: () => void;
+interface CardProps {
+  check: Check; support: SupportCase; runs: TestRun[]; running: boolean; busy: boolean; open: boolean;
+  onRun: () => void; onToggle: () => void; children: ReactNode;
 }
 
-function CheckRow({ check, support, runs, running, busy, shown, onRun, onShow }: RowProps) {
-  const last = runs.at(-1);
-  const found = last ? differences(support.symptoms, last.outcome) : [];
-  const fits = last && found.length === 0;
-  const result = running ? 'Running' : !last ? 'Not tested'
-    : check.control ? (fits ? 'Shows the problem too' : 'Works, as it should')
-      : fits ? 'Looks the same' : 'Looks different';
+/** One possible cause. Closed, it shows which signs match the message. Open, it shows the chat and where it broke. */
+function CheckCard({ check, support, runs, running, busy, open, onRun, onToggle, children }: CardProps) {
+  const card = useRef<HTMLLIElement>(null);
+  const last = runs.at(-1)?.outcome;
+  const signs = last ? compare(support.symptoms, last) : [];
+  const match = last !== undefined && signs.every((sign) => sign.same);
+  const verdict = running && !last ? 'Testing' : !last ? 'Not tested' : match ? 'Match' : check.control ? 'Works' : 'No match';
+  const times = runs.length > 1 ? `, ${runs.length} times` : '';
+  useEffect(() => {
+    if (running) {
+      goTo(card.current, 'nearest');
+    }
+  }, [running]);
   return (
-    <li className={`${fits ? 'fits' : ''} ${shown ? 'shown' : ''}`}>
-      <div>
-        {last ? <button type="button" className="link" disabled={busy} onClick={onShow}>{check.title}</button> : <b>{check.title}</b>}
-        <span className="muted">{check.why}</span>
-        {last && !running && <span>{describe(last.outcome)}</span>}
-      </div>
-      <div className="result">
-        <b>{result}{runs.length > 1 ? `, ${runs.length} runs` : ''}</b>
-        <button type="button" disabled={busy} onClick={onRun} aria-label={`Run test: ${check.title}`}>{last ? 'Run again' : 'Run'}</button>
-      </div>
+    <li ref={card} className={`${match ? 'match' : ''} ${open ? 'open' : ''}`}>
+      <button type="button" className="card-head" aria-expanded={open} disabled={busy} onClick={onToggle}>
+        <span className="card-title"><b>{check.title}</b><span>{check.why}</span></span>
+        <span className="verdict">{verdict}{times}</span>
+        {last && (
+          <span className="signs">
+            {signs.map((sign) => (
+              <b key={sign.reported} className={check.control ? '' : sign.same ? 'same' : 'other'}>
+                {!check.control && <><i aria-hidden="true">{sign.same ? '✓' : '✕'}</i><span className="sr">{sign.same ? 'Same: ' : 'Different: '}</span></>}
+                {sign.observed}
+              </b>
+            ))}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div className="card-body">
+          <div className="lab-grid">
+            <div>
+              <h3>What the user would see</h3>
+              {children || (last
+                ? (
+                  <VisitorView
+                    connection={last.connection} question={isConnectTest(check.behaviour) ? null : QUESTION}
+                    answer={last.answerText} error={last.errorText} connectTest={isConnectTest(check.behaviour)}
+                  />
+                ) : <p className="muted">Run the test to see the chat.</p>)}
+            </div>
+            {last && (
+              <div>
+                <h3>Where it broke</h3>
+                <ol className="chain">
+                  {chainOf(last).map((link) => (
+                    <li key={link.name} className={link.state}><b>{link.name}</b><span>{link.note}</span></li>
+                  ))}
+                </ol>
+              </div>
+            )}
+          </div>
+          {last && !busy && (
+            <details>
+              <summary>Technical log</summary>
+              <pre>{last.trace.map((event) => `${String(event.ms).padStart(5)} ms  ${event.source.padEnd(6)} ${event.text}`).join('\n')}</pre>
+            </details>
+          )}
+          {!busy && <button type="button" className="again" onClick={onRun}>{last ? 'Run this test again' : 'Run this test'}</button>}
+        </div>
+      )}
     </li>
   );
 }

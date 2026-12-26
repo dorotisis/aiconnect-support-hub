@@ -8,7 +8,6 @@ export interface SupportCase {
   title: string;
   from: string;
   words: string;
-  reportedSymptoms: string[];
   symptoms: Symptoms;
   checks: Check[];
   expected: string;
@@ -19,8 +18,8 @@ export interface SupportCase {
   article: { title: string; change: string };
 }
 
-const HEALTHY: Check = { id: 'healthy', title: 'Nothing is broken', why: 'Control: the same question on a working setup', behaviour: { kind: 'healthy' }, control: true };
-const CONNECT_OK: Check = { id: 'healthy', title: 'Nothing is broken', why: 'Control: the visitor approves the site', behaviour: { kind: 'connectOk' }, control: true };
+const HEALTHY: Check = { id: 'healthy', title: 'Working setup', why: 'For comparison: the same question with nothing broken', behaviour: { kind: 'healthy' }, control: true };
+const CONNECT_OK: Check = { id: 'healthy', title: 'Working setup', why: 'For comparison: the visitor approves the site', behaviour: { kind: 'connectOk' }, control: true };
 
 export const CASES: SupportCase[] = [
   {
@@ -28,7 +27,6 @@ export const CASES: SupportCase[] = [
     title: 'The answer stops in the middle',
     from: 'Visitor, Chrome on Windows',
     words: 'I asked how to add a monitor. The answer just stops in the middle of a sentence. There is no error. I thought that was the whole answer, so I got stuck in the form.',
-    reportedSymptoms: ['The answer is partial', 'No error is shown'],
     symptoms: { answer: 'partial', error: false },
     checks: [
       HEALTHY,
@@ -47,8 +45,7 @@ export const CASES: SupportCase[] = [
     title: 'The assistant answers nothing, but the site works',
     from: 'Site owner, Edge on Windows',
     words: 'Since this morning the assistant on our help page gives a message that the site\'s tools are not responding. The site itself is fine. Is your AI down?',
-    reportedSymptoms: ['No answer', 'The error mentions the site\'s tools'],
-    symptoms: { answer: 'none', error: true, errorIncludes: 'tools are not responding' },
+    symptoms: { answer: 'none', error: true, errorIncludes: 'tools are not responding', errorLabel: 'Error about the site\'s tools' },
     checks: [
       HEALTHY,
       { id: 'provider-down', title: 'The AI provider is down', why: 'What the site owner suspects', behaviour: { kind: 'refuseChat', code: 'provider_down', status: 503 } },
@@ -66,7 +63,6 @@ export const CASES: SupportCase[] = [
     title: 'It says Connected, but nothing works',
     from: 'Visitor, Chrome on macOS',
     words: 'The chat says Connected but every question gives me red text and no answer. I disconnected and connected again two times. Same thing.',
-    reportedSymptoms: ['No answer', 'Some error is shown, text not given'],
     symptoms: { answer: 'none', error: true },
     checks: [
       HEALTHY,
@@ -85,7 +81,6 @@ export const CASES: SupportCase[] = [
     title: 'The connect button never finishes',
     from: 'Visitor, Firefox on Linux',
     words: 'I press the connect button and it only says Connecting. I waited for minutes. No message, no window that I can see.',
-    reportedSymptoms: ['Stays on Connecting', 'No error is shown'],
     symptoms: { error: false, stuck: true },
     checks: [
       CONNECT_OK,

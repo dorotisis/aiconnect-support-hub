@@ -4,7 +4,7 @@ import type { SupportCase } from '../cases/cases';
 import { weigh } from '../cases/evidence';
 import type { TestRun } from '../cases/evidence';
 import { describe, engineerReport } from '../cases/report';
-import { differences } from '../lab/outcome';
+import { differences, reportedSigns } from '../lab/outcome';
 
 const none = { type: 'object', properties: {} };
 const TOOLS: ToolDefinition[] = [
@@ -31,7 +31,7 @@ export function reviewTools(current: () => { support: SupportCase; runs: TestRun
       const { support, runs } = current();
       switch (name) {
         case 'get_case':
-          return JSON.stringify({ title: support.title, from: support.from, words: support.words, symptoms: support.reportedSymptoms });
+          return JSON.stringify({ title: support.title, from: support.from, words: support.words, symptoms: reportedSigns(support.symptoms) });
         case 'get_test_runs':
           return JSON.stringify({
             runs: runs.map((run) => ({ test: run.checkId, saw: describe(run.outcome), differs_from_report: differences(support.symptoms, run.outcome) })),

@@ -20,27 +20,46 @@ export interface Symptoms {
   answer?: Outcome['answer'];
   error?: boolean;
   errorIncludes?: string;
+  /** How to name the reported error in a few words. */
+  errorLabel?: string;
   stuck?: boolean;
 }
 
-export interface Difference { what: string; reported: string; observed: string }
+/** One sign from the report next to what a test showed, in the words the page uses. */
+export interface Sign { reported: string; observed: string; same: boolean }
+
+const ANSWERS = { none: 'No answer', partial: 'Answer cut off', complete: 'Full answer' };
+const NO_ERROR = 'No error message';
+
+export function compare(symptoms: Symptoms, outcome: Outcome): Sign[] {
+  const signs: Sign[] = [];
+  if (symptoms.stuck !== undefined) {
+    const connected = outcome.connection === 'connected' ? 'Connected' : 'Stopped connecting';
+    signs.push({ reported: 'Keeps connecting', observed: outcome.stuck ? 'Keeps connecting' : connected, same: outcome.stuck === symptoms.stuck });
+  }
+  if (symptoms.answer) {
+    signs.push({ reported: ANSWERS[symptoms.answer], observed: ANSWERS[outcome.answer], same: outcome.answer === symptoms.answer });
+  }
+  if (symptoms.error !== undefined) {
+    const shown = outcome.errorText !== null;
+    const label = symptoms.errorLabel ?? 'Error message';
+    const same = shown === symptoms.error && (!symptoms.errorIncludes || outcome.errorText!.includes(symptoms.errorIncludes));
+    const observed = !shown ? NO_ERROR : same ? label : symptoms.error ? 'Different error message' : 'Error message';
+    signs.push({ reported: symptoms.error ? label : NO_ERROR, observed, same });
+  }
+  return signs;
+}
 
 /** Where a test differs from the report. An empty list means that the test shows the same problem. */
-export function differences(symptoms: Symptoms, outcome: Outcome): Difference[] {
-  const found: Difference[] = [];
-  const yes = (value: boolean) => (value ? 'yes' : 'no');
-  if (symptoms.answer && symptoms.answer !== outcome.answer) {
-    found.push({ what: 'Answer', reported: symptoms.answer, observed: outcome.answer });
-  }
-  if (symptoms.error !== undefined && symptoms.error !== (outcome.errorText !== null)) {
-    found.push({ what: 'Error shown', reported: yes(symptoms.error), observed: yes(outcome.errorText !== null) });
-  } else if (symptoms.errorIncludes && !outcome.errorText?.includes(symptoms.errorIncludes)) {
-    found.push({ what: 'Error text', reported: `"${symptoms.errorIncludes}"`, observed: `"${outcome.errorText}"` });
-  }
-  if (symptoms.stuck !== undefined && symptoms.stuck !== outcome.stuck) {
-    found.push({ what: 'Stuck on Connecting', reported: yes(symptoms.stuck), observed: yes(outcome.stuck) });
-  }
-  return found;
+export const differences = (symptoms: Symptoms, outcome: Outcome): Sign[] => compare(symptoms, outcome).filter((sign) => !sign.same);
+
+/** The signs of the report on their own, before any test. */
+export function reportedSigns({ stuck, answer, error, errorLabel }: Symptoms): string[] {
+  return [
+    ...(stuck ? ['Keeps connecting'] : []),
+    ...(answer ? [ANSWERS[answer]] : []),
+    ...(error === undefined ? [] : [error ? errorLabel ?? 'Error message' : NO_ERROR]),
+  ];
 }
 
 export type LinkState = 'ok' | 'broken' | 'skipped';
