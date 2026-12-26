@@ -15,7 +15,7 @@ People write "the chat does not work". Engineers need the exact step where it br
 ## Try it in one minute
 
 1. Open the demo and scroll to the first message.
-2. Select **Run tests** in the bar at the bottom. A working setup and three possible causes run one after another, and you see the chat in each.
+2. Select **Run tests** in the bar at the bottom. A working setup and three possible causes run one after another, and you see the chat in each. The page follows the running test by itself.
 3. Select **Repeat it**, then **Read report**.
 4. Select **Next message** and try the third one too. There the right answer is not to escalate yet.
 

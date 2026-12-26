@@ -16,7 +16,7 @@ a { color: var(--accent); }
 .intro li::before { content: counter(s) '. '; font-weight: 600; }
 .next { position: sticky; bottom: 12px; width: min(100%, 520px); margin: 20px auto 16px; background: #fff; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 6px 24px rgb(28 28 26 / .16); padding: 14px 14px 12px 18px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 14px; align-items: center; min-height: 82px; }
 .next .progress { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
-.next i { height: 3px; border-radius: 2px; background: var(--line); }
+.next i { height: 3px; border-radius: 2px; background: var(--line); transition: background-color .45s; }
 .next i.on { background: var(--accent); }
 .next p { display: grid; line-height: 1.3; }
 .next span { font-size: 13px; color: var(--soft); }
@@ -48,18 +48,29 @@ main button:disabled { opacity: .55; cursor: default; }
 .signs .same { background: var(--accent); color: #fff; }
 .signs .other { background: none; box-shadow: inset 0 0 0 1px #8d8d86; color: var(--soft); }
 .report .signs b { box-shadow: inset 0 0 0 1px var(--accent); background: none; color: var(--accent); font-weight: 600; }
-.checks { list-style: none; padding: 0; display: grid; gap: 10px; }
-.checks > li { border: 1px solid var(--line); border-radius: 12px; overflow: clip; scroll-margin: 12px 0 120px; }
+.checks { --card: .45s; list-style: none; padding: 0; display: grid; gap: 10px; overflow-anchor: none; }
+.checks > li { border: 1px solid var(--line); border-radius: 12px; overflow: clip; scroll-margin: 12px 0 120px; transition: border-color var(--card), background-color var(--card); }
 .checks > .open { border-color: var(--ink); }
 .checks > .match { border-color: var(--accent); background: var(--tint); }
-main .card-head { width: 100%; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; padding: 14px 16px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px; align-items: start; opacity: 1; }
-.card-head .signs { grid-column: 1 / -1; }
+main .card-head { width: 100%; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; padding: 14px 16px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; align-items: start; opacity: 1; }
+.card-head .fold { grid-column: 1 / -1; }
+.card-head .signs { align-content: start; }
+.card-head .signs b { margin-top: 10px; }
+.fold { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows var(--card) cubic-bezier(.4, 0, .2, 1), opacity var(--card), visibility var(--card); }
+.fold > * { min-height: 0; overflow: clip; }
+.unfolded { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
+.live .answer, .live .asked, .verdict { animation: appear .35s ease-out; }
+.live .error { overflow: clip; animation: grow var(--card) ease-out; }
+@keyframes appear { from { opacity: 0; } }
+@keyframes grow { from { opacity: 0; max-height: 0; padding-block: 0; } to { max-height: 160px; } }
 .card-title { display: grid; }
 .card-title span { color: var(--soft); font-size: 15px; }
 .verdict { font-weight: 600; }
 .match .verdict { color: var(--accent); }
-.card-body { padding: 4px 16px 16px; display: grid; gap: 12px; justify-items: start; }
-.card-body > * { width: 100%; }
+.card-body { padding: 0 16px; }
+.card-foot { display: grid; gap: 8px; justify-items: start; }
+.card-foot > :last-child { margin: 4px 0 16px; }
+.card-foot details { width: 100%; }
 .card-body h3 { font-size: 15px; margin-bottom: 8px; }
 main .card-head:disabled { opacity: 1; cursor: default; }
 main .again { width: auto; min-height: 44px; padding: 0 16px; border: 1px solid var(--ink); border-radius: 8px; background: #fff; color: var(--ink); font-weight: 600; cursor: pointer; }
@@ -104,5 +115,8 @@ footer { padding: 18px clamp(16px, 3vw, 32px); border-top: 1px solid var(--line)
   .cases button { padding: 10px 16px; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
   .cases button span:not(.state) { display: none; }
   .lab-grid { grid-template-columns: minmax(0, 1fr); }
-  .visitor-body { min-height: 170px; }
+  .visitor-body { min-height: 190px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { transition: none !important; animation: none !important; }
 }

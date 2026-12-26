@@ -116,7 +116,7 @@ function CaseDesk({ support, runs, addRun, onNext }: DeskProps) {
         setShownId(untested.length === 0 && matching.length === 1 ? matching[0] : null);
         goTo(testsRef.current);
       }
-    }, 1300);
+    }, 1600);
     return () => clearTimeout(timer);
   }, [pausing, queue, queued, runs, support]);
 
@@ -124,7 +124,7 @@ function CaseDesk({ support, runs, addRun, onNext }: DeskProps) {
   const repeat = single && !evidence.items[2].done ? support.checks.find((check) => check.id === single) : undefined;
 
   const testing = queue.length > 0;
-  const runFromBar = (checks: Check[]) => { start(checks); goTo(testsRef.current); };
+  const runAll = () => { start(support.checks); goTo(testsRef.current); };
   const openDraft = (next: DraftTab) => { setTab(next); setDraftsRead(true); goTo(draftsRef.current); };
   const causes = support.checks.length - 1;
   const titleOf = (id: string) => support.checks.find((check) => check.id === id)!.title;
@@ -142,8 +142,8 @@ function CaseDesk({ support, runs, addRun, onNext }: DeskProps) {
         : evidence.verdict === 'ask-user'
           ? { step: 4, text: 'Ask the user first', label: 'Read reply', act: () => openDraft('reply') }
           : repeat
-            ? { step: 3, text: 'One cause matches. Make sure', label: 'Repeat it', act: () => runFromBar([repeat]) }
-            : { step: 2, text: 'Test the possible causes', label: 'Run tests', act: () => runFromBar(support.checks) };
+            ? { step: 3, text: 'One cause matches', label: 'Repeat it', act: () => start([repeat]) }
+            : { step: 2, text: 'Test the possible causes', label: 'Run tests', act: () => runAll() };
 
   return (
     <main>
@@ -161,7 +161,7 @@ function CaseDesk({ support, runs, addRun, onNext }: DeskProps) {
           {support.checks.map((check) => (
             <CheckCard
               key={check.id} check={check} support={support} runs={runs.filter((run) => run.checkId === check.id)}
-              running={active?.id === check.id} busy={testing} open={check.id === shownId}
+              running={active?.id === check.id} busy={testing} inRow={testing && queued > 1} open={check.id === shownId}
               onRun={() => start([check])} onToggle={() => setShownId(check.id === shownId ? null : check.id)}
             >
               {active?.id === check.id && <LabRun key={runNumber} behaviour={active.behaviour} onDone={finish} />}
@@ -217,29 +217,37 @@ function NextBar({ step, text, label, act }: NextStep) {
 }
 
 interface CardProps {
-  check: Check; support: SupportCase; runs: TestRun[]; running: boolean; busy: boolean; open: boolean;
+  check: Check; support: SupportCase; runs: TestRun[]; running: boolean; busy: boolean; inRow: boolean; open: boolean;
   onRun: () => void; onToggle: () => void; children: ReactNode;
 }
 
+/** How long a card takes to open or close. Keep it equal to --card in app.css. */
+const CARD_MS = 450;
+
 /** One possible cause. Closed, it shows which signs match the message. Open, it shows the chat and where it broke. */
-function CheckCard({ check, support, runs, running, busy, open, onRun, onToggle, children }: CardProps) {
+function CheckCard({ check, support, runs, running, busy, inRow, open, onRun, onToggle, children }: CardProps) {
   const card = useRef<HTMLLIElement>(null);
   const last = runs.at(-1)?.outcome;
   const signs = last ? compare(support.symptoms, last) : [];
   const match = last !== undefined && signs.every((sign) => sign.same);
   const verdict = running && !last ? 'Testing' : !last ? 'Not tested' : match ? 'Match' : check.control ? 'Works' : 'No match';
+  // While all tests run in a row, only the chat is on screen. The explanation unfolds at the end.
+  const details = last !== undefined && !inRow;
   const times = runs.length > 1 ? `, ${runs.length} times` : '';
   useEffect(() => {
-    if (running) {
-      goTo(card.current, 'nearest');
+    if (!running) {
+      return;
     }
-  }, [running]);
+    // Cards open, close and grow with the result, so the final position is known only after that.
+    const timer = setTimeout(() => goTo(card.current, 'nearest'), CARD_MS);
+    return () => clearTimeout(timer);
+  }, [running, runs.length]);
   return (
     <li ref={card} className={`${match ? 'match' : ''} ${open ? 'open' : ''}`}>
       <button type="button" className="card-head" aria-expanded={open} disabled={busy} onClick={onToggle}>
         <span className="card-title"><b>{check.title}</b><span>{check.why}</span></span>
-        <span className="verdict">{verdict}{times}</span>
-        {last && (
+        <span className="verdict" key={verdict}>{verdict}{times}</span>
+        <span className={`fold ${last ? 'unfolded' : ''}`}>
           <span className="signs">
             {signs.map((sign) => (
               <b key={sign.reported} className={check.control ? '' : sign.same ? 'same' : 'other'}>
@@ -248,14 +256,14 @@ function CheckCard({ check, support, runs, running, busy, open, onRun, onToggle,
               </b>
             ))}
           </span>
-        )}
+        </span>
       </button>
-      {open && (
+      <div className={`fold ${open ? 'unfolded' : ''}`}>
         <div className="card-body">
           <div className="lab-grid">
             <div>
               <h3>What the user would see</h3>
-              {children || (last
+              {children ? <div className="live">{children}</div> : (last
                 ? (
                   <VisitorView
                     connection={last.connection} question={isConnectTest(check.behaviour) ? null : QUESTION}
@@ -263,26 +271,30 @@ function CheckCard({ check, support, runs, running, busy, open, onRun, onToggle,
                   />
                 ) : <p className="muted">Run the test to see the chat.</p>)}
             </div>
-            {last && (
+            <div className={`fold ${details ? 'unfolded' : ''}`}>
               <div>
                 <h3>Where it broke</h3>
                 <ol className="chain">
-                  {chainOf(last).map((link) => (
+                  {last && chainOf(last).map((link) => (
                     <li key={link.name} className={link.state}><b>{link.name}</b><span>{link.note}</span></li>
                   ))}
                 </ol>
               </div>
-            )}
+            </div>
           </div>
-          {last && !busy && (
-            <details>
-              <summary>Technical log</summary>
-              <pre>{last.trace.map((event) => `${String(event.ms).padStart(5)} ms  ${event.source.padEnd(6)} ${event.text}`).join('\n')}</pre>
-            </details>
-          )}
-          {!busy && <button type="button" className="again" onClick={onRun}>{last ? 'Run this test again' : 'Run this test'}</button>}
+          <div className={`fold ${details || !busy ? 'unfolded' : ''}`}>
+            <div className="card-foot">
+              {details && (
+                <details>
+                  <summary>Technical log</summary>
+                  <pre>{last?.trace.map((event) => `${String(event.ms).padStart(5)} ms  ${event.source.padEnd(6)} ${event.text}`).join('\n')}</pre>
+                </details>
+              )}
+              <button type="button" className="again" disabled={busy} onClick={onRun}>{last ? 'Run this test again' : 'Run this test'}</button>
+            </div>
+          </div>
         </div>
-      )}
+      </div>
     </li>
   );
 }
