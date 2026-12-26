@@ -1,6 +1,6 @@
 # CloudPulse Repro Desk
 
-A support desk that reproduces AI Connect failures step by step on the real SDK, before anyone writes a bug report. I built it for my application as Support Specialist at TensorPass.
+A support desk that reproduces AI Connect failures step by step on the real SDK, before anyone writes a bug report. I built it for my application as Support Specialist at TensorPass. Built with help from Claude Opus 5.6.
 
 **[Open the live demo](https://dorotisis.github.io/aiconnect-support-hub/)**. It needs no account, and one report takes about a minute.
 
