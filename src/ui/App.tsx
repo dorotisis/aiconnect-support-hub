@@ -16,6 +16,8 @@ export function App() {
   const [caseId, setCaseId] = useState(CASES[0].id);
   const [allRuns, setAllRuns] = useState<Record<string, TestRun[]>>({});
   const support = CASES.find((entry) => entry.id === caseId)!;
+  const following = CASES[CASES.indexOf(support) + 1];
+  const deskTop = useRef<HTMLDivElement>(null);
   const addRun = useCallback((id: string, run: TestRun) => {
     setAllRuns((current) => ({ ...current, [id]: [...(current[id] ?? []), run] }));
   }, []);
@@ -36,7 +38,7 @@ export function App() {
         </ol>
         <p className="muted">The users and their messages are invented. The AI Connect code being tested is real.</p>
       </section>
-      <div className="layout">
+      <div className="layout" ref={deskTop}>
         <nav className="cases" aria-label="Messages from users">
           <h2>Pick a message from a user</h2>
           {CASES.map((entry) => {
@@ -50,7 +52,10 @@ export function App() {
             );
           })}
         </nav>
-        <CaseDesk key={support.id} support={support} runs={allRuns[support.id] ?? []} addRun={addRun} />
+        <CaseDesk
+          key={support.id} support={support} runs={allRuns[support.id] ?? []} addRun={addRun}
+          onNext={following ? () => { setCaseId(following.id); window.scrollTo({ top: deskTop.current?.offsetTop ?? 0 }); } : undefined}
+        />
       </div>
       <footer>
         CloudPulse is a fictional product. This is a demo built with{' '}
@@ -60,10 +65,12 @@ export function App() {
   );
 }
 
-interface DeskProps { support: SupportCase; runs: TestRun[]; addRun: (id: string, run: TestRun) => void }
+interface DeskProps { support: SupportCase; runs: TestRun[]; addRun: (id: string, run: TestRun) => void; onNext?: () => void }
 
-function CaseDesk({ support, runs, addRun }: DeskProps) {
+function CaseDesk({ support, runs, addRun, onNext }: DeskProps) {
   const [queue, setQueue] = useState<Check[]>([]);
+  const [queued, setQueued] = useState(0);
+  const [draftsRead, setDraftsRead] = useState(false);
   const [runNumber, setRunNumber] = useState(0);
   const [shownId, setShownId] = useState<string | null>(runs.at(-1)?.checkId ?? null);
   const [tab, setTab] = useState<DraftTab>('report');
@@ -78,6 +85,7 @@ function CaseDesk({ support, runs, addRun }: DeskProps) {
   };
   const start = (checks: Check[]) => {
     setQueue(checks);
+    setQueued(checks.length);
     setShownId(checks[0].id);
     setRunNumber((n) => n + 1);
   };
@@ -106,16 +114,18 @@ function CaseDesk({ support, runs, addRun }: DeskProps) {
 
   const testing = queue.length > 0;
   const runFromBar = (checks: Check[]) => { start(checks); goTo(testsRef.current); };
-  const openDraft = (next: DraftTab) => { setTab(next); goTo(draftsRef.current); };
-  const next = testing
-    ? { step: 2, text: `Testing: ${active.title}`, label: 'Testing...' }
-    : evidence.verdict === 'confirmed'
-      ? { step: 4, text: 'Cause found and proven. Read what goes to the engineers and to the user.', label: 'Read the drafts', act: () => openDraft('report') }
-      : evidence.verdict === 'ask-user'
-        ? { step: 4, text: `${evidence.matching.length} causes look the same. Ask the user before you tell the engineers.`, label: 'Read the reply', act: () => openDraft('reply') }
-        : repeat
-          ? { step: 3, text: 'One cause looks the same. Repeat it, to be sure it was not a coincidence.', label: 'Repeat the match', act: () => runFromBar([repeat]) }
-          : { step: 2, text: `Test the ${support.checks.length} possible causes. It takes a few seconds.`, label: 'Run all tests', act: () => runFromBar(support.checks) };
+  const openDraft = (next: DraftTab) => { setTab(next); setDraftsRead(true); goTo(draftsRef.current); };
+  const next: NextStep = testing
+    ? { step: 2, text: queued > 1 ? `Testing ${queued - queue.length + 1} of ${queued}` : 'Testing' }
+    : evidence.verdict !== 'open' && draftsRead
+      ? { step: 4, text: onNext ? 'This one is done' : 'All steps are done', label: 'Next message', act: onNext }
+      : evidence.verdict === 'confirmed'
+        ? { step: 4, text: 'The cause is proven', label: 'Read report', act: () => openDraft('report') }
+        : evidence.verdict === 'ask-user'
+          ? { step: 4, text: 'Ask the user first', label: 'Read reply', act: () => openDraft('reply') }
+          : repeat
+            ? { step: 3, text: 'One cause fits. Make sure', label: 'Repeat it', act: () => runFromBar([repeat]) }
+            : { step: 2, text: `Test ${support.checks.length} possible causes`, label: 'Run tests', act: () => runFromBar(support.checks) };
 
   return (
     <main>
@@ -203,11 +213,21 @@ function CaseDesk({ support, runs, addRun }: DeskProps) {
         </details>
       </section>
 
-      <div className="next" role="status">
-        <p><b>Step {next.step} of 4.</b> {next.text}</p>
-        <button type="button" className="primary" disabled={!next.act} onClick={next.act}>{next.label}</button>
-      </div>
+      <NextBar {...next} />
     </main>
+  );
+}
+
+interface NextStep { step: number; text: string; label?: string; act?: () => void }
+
+/** Always in reach: which of the four steps this is, and the one thing to do next. */
+function NextBar({ step, text, label, act }: NextStep) {
+  return (
+    <div className="next">
+      <div className="progress" aria-hidden="true">{[1, 2, 3, 4].map((n) => <i key={n} className={n <= step ? 'on' : ''} />)}</div>
+      <p role="status"><span>Step {step} of 4</span><b>{text}</b></p>
+      {act && <button type="button" className="primary" onClick={act}>{label}</button>}
+    </div>
   );
 }
 
